@@ -1,0 +1,1846 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>S3 Elements Arcade: Tricky Match, Bus Depot & Property Lab</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.css" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.47/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <style>
+    * { touch-action: manipulation; }
+    .perspective-1000 { perspective: 1000px; }
+    .transform-style-preserve-3d { transform-style: preserve-3d; }
+    .backface-hidden { backface-visibility: hidden; }
+    .rotate-y-180 { transform: rotateY(180deg); }
+    
+    @keyframes bus-depart {
+      0% { transform: translateX(0) scale(1); opacity: 1; }
+      35% { transform: translateX(-15px) scale(0.98); }
+      100% { transform: translateX(450px) scale(1.05); opacity: 0; }
+    }
+    .animate-bus-drive { animation: bus-depart 0.75s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-6px); }
+      40%, 80% { transform: translateX(6px); }
+    }
+    .animate-shake { animation: shake 0.35s ease-in-out; }
+
+    .draggable-element {
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    .draggable-element:active { cursor: grabbing; }
+
+    .bus-drop-zone.drag-hover {
+      border-color: #38bdf8 !important;
+      background-color: rgba(56, 189, 248, 0.15) !important;
+      transform: scale(1.02);
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans flex flex-col items-center p-2 sm:p-4">
+
+  <!-- Top Global Header -->
+  <header class="w-full max-w-5xl flex flex-wrap items-center justify-between gap-3 bg-slate-900/95 border border-slate-800 rounded-2xl px-4 py-3 shadow-xl">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 via-orange-500 to-rose-500 flex items-center justify-center text-xl shadow-lg">
+        🧪
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-base sm:text-lg font-black tracking-tight text-amber-400">S3 Elements Arcade</h1>
+          <span id="player-mode-badge" class="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider bg-sky-500/20 text-sky-300 border border-sky-500/40">
+            1P Solo Mode
+          </span>
+        </div>
+        <p class="text-xs text-slate-400">Match • Bus Depot (Drag & Drop) • Physical Property Lab</p>
+      </div>
+    </div>
+
+    <!-- Mode switch & Tabs -->
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- 1P / 2P Switch -->
+      <div class="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-semibold">
+        <button id="mode-btn-1p" onclick="setGameMode('1p')" class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold transition shadow">
+          👤 1P Solo
+        </button>
+        <button id="mode-btn-2p" onclick="setGameMode('2p')" class="px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition">
+          ⚔️ 2P Alternating Duel
+        </button>
+      </div>
+
+      <!-- Navigation Tabs (Only visible or active based on mode) -->
+      <div class="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-semibold overflow-x-auto max-w-full">
+        <button id="nav-match" onclick="switchTab('match')" class="px-2.5 py-1.5 rounded-lg transition-all bg-amber-500 text-slate-950 font-bold shadow whitespace-nowrap">
+          🃏 Part 1: Match
+        </button>
+        <button id="nav-bus" onclick="switchTab('bus')" class="px-2.5 py-1.5 rounded-lg transition-all text-slate-400 hover:text-white whitespace-nowrap">
+          🚌 Part 2: Bus Depot
+        </button>
+        <button id="nav-lab" onclick="switchTab('lab')" class="px-2.5 py-1.5 rounded-lg transition-all text-slate-400 hover:text-white whitespace-nowrap">
+          🔬 Part 3: Property Lab
+        </button>
+        <button id="nav-report" onclick="switchTab('report')" class="px-2.5 py-1.5 rounded-lg transition-all text-slate-400 hover:text-white whitespace-nowrap">
+          🏆 Report
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2P Alternating Turn Banner -->
+  <div id="versus-turn-banner" class="hidden w-full max-w-5xl mt-2 bg-gradient-to-r from-sky-950/90 via-slate-900 to-indigo-950/90 border border-sky-600/50 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-lg text-xs">
+    <div class="flex items-center gap-2 sm:gap-3">
+      <span class="w-3 h-3 rounded-full bg-emerald-400 animate-ping"></span>
+      <span id="active-player-name" class="font-black text-amber-300 text-xs sm:text-sm">
+        Stage 1/3: Player 1 — Part 1 (Match)
+      </span>
+      <span class="text-slate-400 hidden lg:inline text-[11px]">| Order: P1 Part 1 ➡️ P2 Part 1 ➡️ P1 Part 2 ➡️ P2 Part 2 ➡️ P1 Part 3 ➡️ P2 Part 3</span>
+    </div>
+    <div class="flex items-center gap-3 font-mono font-bold text-xs">
+      <div class="text-sky-300">P1: <span id="p1-summary-score">0 pts (0.0s)</span></div>
+      <div class="text-indigo-300">P2: <span id="p2-summary-score">0 pts (0.0s)</span></div>
+    </div>
+  </div>
+
+  <!-- Main Container -->
+  <main class="w-full max-w-5xl mt-3 flex-1 flex flex-col">
+
+    <!-- ================= PART 1: TRICKY CARD MATCH (7 PAIRS = 14 CARDS) ================= -->
+    <section id="tab-match" class="flex-1 flex flex-col bg-slate-900/70 border border-slate-800 rounded-2xl p-3 sm:p-5 shadow-2xl relative">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
+        <div>
+          <h2 class="text-base sm:text-lg font-black text-white flex items-center gap-2">
+            <span>🃏 Part 1: Chemical Symbol & Name Match</span>
+            <span id="match-current-player-tag" class="text-[10px] text-sky-300 bg-sky-500/20 px-2 py-0.5 rounded border border-sky-500/30">Player 1</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Flip two cards to find matching chemical symbols and element names!
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <!-- HP Bar -->
+          <div class="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1 flex flex-col items-center min-w-[95px]">
+            <div class="flex justify-between w-full text-[10px] text-slate-400 font-bold mb-0.5">
+              <span>HP ❤️</span>
+              <span id="match-hp-text" class="text-rose-400 font-mono">100/100</span>
+            </div>
+            <div class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+              <div id="match-hp-bar" class="bg-gradient-to-r from-rose-500 to-emerald-400 h-full w-full transition-all duration-300"></div>
+            </div>
+          </div>
+
+          <div class="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1 text-center min-w-[65px]">
+            <span class="text-[9px] text-slate-400 uppercase tracking-wider block">Score</span>
+            <span id="match-score" class="text-sm font-black text-amber-400">0</span>
+          </div>
+
+          <div class="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1 text-center min-w-[65px]">
+            <span class="text-[9px] text-slate-400 uppercase tracking-wider block">Time</span>
+            <span id="match-timer" class="text-sm font-black font-mono text-cyan-400">0.0s</span>
+          </div>
+
+          <button onclick="startMatchGame()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs font-bold rounded-xl text-white transition">
+            🔄 Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Match Grid Container: 14 cards -->
+      <div class="my-auto py-3">
+        <div id="match-grid" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
+          <!-- Injected via JS -->
+        </div>
+      </div>
+
+      <!-- Action Confirmation Bar when 2 cards are flipped -->
+      <div id="match-confirm-bar" class="hidden mt-2 p-3 bg-slate-950/95 border-2 border-amber-500/70 rounded-xl flex flex-wrap items-center justify-between gap-3 shadow-2xl animate-shake">
+        <div class="flex items-center gap-2.5">
+          <span class="text-xl">⚖️</span>
+          <div>
+            <div class="text-xs font-bold text-white">Do these two cards match?</div>
+            <div class="text-[11px] text-slate-400">
+              Selected: <span id="confirm-card-1" class="text-amber-300 font-bold">---</span> & <span id="confirm-card-2" class="text-sky-300 font-bold">---</span>
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="cancelCardSelection()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-bold transition">
+            Not a Match ↩️ (Flip Back)
+          </button>
+          <button onclick="confirmCardMatch()" class="px-4 py-1.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-110 text-slate-950 rounded-lg text-xs font-black shadow-lg transition">
+            Confirm Match! (✅ +100 / ❌ -20 HP, -30 pts)
+          </button>
+        </div>
+      </div>
+
+      <!-- Modal -->
+      <div id="match-modal" class="hidden absolute inset-0 bg-slate-950/90 backdrop-blur-md rounded-2xl flex flex-col items-center justify-center p-6 text-center z-30">
+        <div id="match-modal-icon" class="w-14 h-14 rounded-full flex items-center justify-center text-3xl mb-2">
+          🎉
+        </div>
+        <h3 id="match-modal-title" class="text-lg font-black text-white mb-1">Part 1 Finished!</h3>
+        <p id="match-modal-desc" class="text-xs text-slate-300 max-w-md mb-4 leading-relaxed"></p>
+        <div class="flex gap-3">
+          <button id="match-next-btn" onclick="handleMatchProceed()" class="px-5 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-110 rounded-xl text-xs font-black text-slate-950 shadow-lg transition">
+            Proceed ➡️
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= PART 2: BUS TERMINAL DEPOT (DRAG & DROP, 36 ELEMENTS, 4 SEMI-METALS) ================= -->
+    <section id="tab-bus" class="hidden flex-1 flex flex-col bg-slate-900/70 border border-slate-800 rounded-2xl p-3 sm:p-5 shadow-2xl relative">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
+        <div>
+          <h2 class="text-base sm:text-lg font-black text-white flex items-center gap-2">
+            <span>🚌 Part 2: Chemical Bus Terminal (Drag & Drop)</span>
+            <span id="bus-current-player-tag" class="text-[10px] text-sky-300 bg-sky-500/20 px-2 py-0.5 rounded border border-sky-500/30">Player 1</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">
+            <strong>Drag and drop</strong> each element token into the correct bus: <strong class="text-amber-400">Metal</strong>, <strong class="text-sky-400">Non-metal</strong>, or <strong class="text-emerald-400">Semi-metal (4 total)</strong>. Full buses depart for <strong>+150 pts</strong>! Wrong bus <strong>loses 40 pts</strong>!
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <div class="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1 text-center min-w-[70px]">
+            <span class="text-[9px] text-slate-400 uppercase tracking-wider block">Buses Sent</span>
+            <span id="bus-departed-count" class="text-sm font-black text-emerald-400 font-mono">0</span>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1 text-center min-w-[70px]">
+            <span class="text-[9px] text-slate-400 uppercase tracking-wider block">Score</span>
+            <span id="bus-score" class="text-sm font-black text-amber-400">0</span>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1 text-center min-w-[65px]">
+            <span class="text-[9px] text-slate-400 uppercase tracking-wider block">Time</span>
+            <span id="bus-timer" class="text-sm font-black font-mono text-cyan-400">0.0s</span>
+          </div>
+          <button onclick="startBusGame()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs font-bold rounded-xl text-white transition">
+            🔄 Restart
+          </button>
+        </div>
+      </div>
+
+      <!-- Feedback / Conductor Alert -->
+      <div id="bus-feedback" class="h-8 my-1 flex items-center justify-center text-xs font-bold transition-all text-amber-300">
+        🚏 Drag an element token below and DROP it onto its matching Bus!
+      </div>
+
+      <!-- Passenger Queue Station (Draggable Source) -->
+      <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 mb-3">
+        <div class="flex items-center justify-between mb-1.5">
+          <div class="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+            <span>🚏 Passenger Platform (Drag items)</span>
+            <span class="text-[10px] text-slate-500">Boarded: <span id="bus-boarded-stat" class="text-amber-400 font-bold font-mono">0 / 36</span></span>
+          </div>
+          <span class="text-[10px] text-emerald-400 font-mono" id="semimetal-quota-text">Semi-metals waiting: 4</span>
+        </div>
+
+        <!-- Scrollable queue of draggable element cards -->
+        <div id="element-queue" class="flex items-center gap-2 overflow-x-auto pb-2 pt-1 min-h-[72px]">
+          <!-- Injected via JS -->
+        </div>
+      </div>
+
+      <!-- 3 Bus Bays (Drop Targets) -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 flex-1">
+        
+        <!-- BUS 1: METAL BUS -->
+        <div id="bus-box-metal" 
+             ondragover="onBusDragOver(event)" 
+             ondragleave="onBusDragLeave(event)" 
+             ondrop="onBusDrop(event, 'metal')"
+             class="bus-drop-zone bg-gradient-to-b from-amber-950/30 to-slate-950 border-2 border-amber-500/50 rounded-2xl p-3.5 flex flex-col justify-between shadow-xl transition-all">
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <div class="flex items-center gap-1.5">
+                <span class="text-2xl">🚌</span>
+                <div>
+                  <h3 class="text-xs font-black text-amber-400">Metal Bus</h3>
+                  <span class="text-[9px] text-slate-400">Na, Mg, Al, Ca, K, Cu, Hg...</span>
+                </div>
+              </div>
+              <span id="metal-seats-count" class="text-xs font-black font-mono bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded border border-amber-500/40">
+                0 / 3
+              </span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5 my-2">
+              <div id="metal-seat-0" class="h-14 rounded-lg border border-dashed border-amber-500/30 bg-slate-900/50 flex flex-col items-center justify-center text-[10px] text-slate-500">💺 Drop here</div>
+              <div id="metal-seat-1" class="h-14 rounded-lg border border-dashed border-amber-500/30 bg-slate-900/50 flex flex-col items-center justify-center text-[10px] text-slate-500">💺 Empty</div>
+              <div id="metal-seat-2" class="h-14 rounded-lg border border-dashed border-amber-500/30 bg-slate-900/50 flex flex-col items-center justify-center text-[10px] text-slate-500">💺 Empty</div>
+            </div>
+          </div>
+
+          <div class="text-[10px] font-bold text-center text-amber-400/80 bg-amber-500/10 py-1 rounded border border-amber-500/20">
+            ⬇️ Drop Metal Here ⬇️
+          </div>
+        </div>
+
+        <!-- BUS 2: NON-METAL BUS -->
+        <div id="bus-box-nonmetal" 
+             ondragover="onBusDragOver(event)" 
+             ondragleave="onBusDragLeave(event)" 
+             ondrop="onBusDrop(event, 'nonmetal')"
+             class="bus-drop-zone bg-gradient-to-b from-sky-950/30 to-slate-950 border-2 border-sky-500/50 rounded-2xl p-3.5 flex flex-col justify-between shadow-xl transition-all">
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <div class="flex items-center gap-1.5">
+                <span class="text-2xl">🚌</span>
+                <div>
+                  <h3 class="text-xs font-black text-sky-400">Non-Metal Bus</h3>
+                  <span class="text-[9px] text-slate-400">H, O, N, C, Cl, Br, I, S...</span>
+                </div>
+              </div>
+              <span id="nonmetal-seats-count" class="text-xs font-black font-mono bg-sky-500/20 text-sky-300 px-2 py-0.5 rounded border border-sky-500/40">
+                0 / 3
+              </span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5 my-2">
+              <div id="nonmetal-seat-0" class="h-14 rounded-lg border border-dashed border-sky-500/30 bg-slate-900/50 flex flex-col items-center justify-center text-[10px] text-slate-500">💺 Drop here</div>
+              <div id="nonmetal-seat-1" class="h-14 rounded-lg border border-dashed border-sky-500/30 bg-slate-900/50 flex flex-col items-center justify-center text-[10px] text-slate-500">💺 Empty</div>
+              <div id="nonmetal-seat-2" class="h-14 rounded-lg border border-dashed border-sky-500/30 bg-slate-900/50 flex flex-col items-center justify-center text-[10px] text-slate-500">💺 Empty</div>
+            </div>
+          </div>
+
+          <div class="text-[10px] font-bold text-center text-sky-400/80 bg-sky-500/10 py-1 rounded border border-sky-500/20">
+            ⬇️ Drop Non-Metal Here ⬇️
+          </div>
+        </div>
+
+        <!-- BUS 3: SEMI-METAL BUS -->
+        <div id="bus-box-semimetal" 
+             ondragover="onBusDragOver(event)" 
+             ondragleave="onBusDragLeave(event)" 
+             ondrop="onBusDrop(event, 'semimetal')"
+             class="bus-drop-zone bg-gradient-to-b from-emerald-950/30 to-slate-950 border-2 border-emerald-500/50 rounded-2xl p-3.5 flex flex-col justify-between shadow-xl transition-all">
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <div class="flex items-center gap-1.5">
+                <span class="text-2xl">🚐</span>
+                <div>
+                  <h3 class="text-xs font-black text-emerald-400">Semi-Metal Bus</h3>
+                  <span class="text-[9px] text-slate-400">Boron (B) & Silicon (Si)</span>
+                </div>
+              </div>
+              <span id="semimetal-seats-count" class="text-xs font-black font-mono bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded border border-emerald-500/40">
+                0 / 3
+              </span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5 my-2">
+              <div id="semimetal-seat-0" class="h-14 rounded-lg border border-dashed border-emerald-500/30 bg-slate-900/50 flex flex-col items-center justify-center text-[10px] text-slate-500">💺 Drop here</div>
+              <div id="semimetal-seat-1" class="h-14 rounded-lg border border-dashed border-emerald-500/30 bg-slate-900/50 flex flex-col items-center justify-center text-[10px] text-slate-500">💺 Empty</div>
+              <div id="semimetal-seat-2" class="h-14 rounded-lg border border-dashed border-emerald-500/30 bg-slate-900/50 flex flex-col items-center justify-center text-[10px] text-slate-500">💺 Empty</div>
+            </div>
+          </div>
+
+          <div class="text-[10px] font-bold text-center text-emerald-400/80 bg-emerald-500/10 py-1 rounded border border-emerald-500/20">
+            ⬇️ Drop Semi-Metal Here ⬇️
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Bus Complete Modal -->
+      <div id="bus-modal" class="hidden absolute inset-0 bg-slate-950/90 backdrop-blur-md rounded-2xl flex flex-col items-center justify-center p-6 text-center z-30">
+        <div class="w-14 h-14 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center text-3xl mb-2">
+          🚌💨
+        </div>
+        <h3 id="bus-modal-title" class="text-lg font-black text-white mb-1">Part 2 Completed!</h3>
+        <p id="bus-modal-desc" class="text-xs text-slate-300 max-w-md mb-4 leading-relaxed"></p>
+        <div class="flex gap-3">
+          <button id="bus-next-btn" onclick="handleBusProceed()" class="px-5 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-110 rounded-xl text-xs font-black text-slate-950 shadow-lg transition">
+            Proceed ➡️
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= PART 3: EXPANDED PHYSICAL PROPERTY LAB (4 QUESTIONS FROM QUESTION BANK) ================= -->
+    <section id="tab-lab" class="hidden flex-1 flex flex-col bg-slate-900/70 border border-slate-800 rounded-2xl p-3 sm:p-5 shadow-2xl relative">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
+        <div>
+          <h2 class="text-base sm:text-lg font-black text-white flex items-center gap-2">
+            <span>🔬 Part 3: Physical Property Lab (4 Mystery Stations)</span>
+            <span id="lab-current-player-tag" class="text-[10px] text-sky-300 bg-sky-500/20 px-2 py-0.5 rounded border border-sky-500/30">Player 1</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Test hardness, density, malleability, brittleness, colour, and electrical conductivity!
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <div class="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1 text-center min-w-[70px]">
+            <span class="text-[9px] text-slate-400 uppercase tracking-wider block">Solved</span>
+            <span id="lab-solved-count" class="text-sm font-black text-emerald-400 font-mono">0 / 4</span>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1 text-center min-w-[70px]">
+            <span class="text-[9px] text-slate-400 uppercase tracking-wider block">Lab Score</span>
+            <span id="lab-score" class="text-sm font-black text-amber-400">0</span>
+          </div>
+          <button onclick="startLabGame()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs font-bold rounded-xl text-white transition">
+            🔄 New Set
+          </button>
+        </div>
+      </div>
+
+      <!-- Dynamic 4 Stations Grid -->
+      <div id="lab-stations-container" class="grid grid-cols-1 md:grid-cols-2 gap-3.5 my-3 flex-1">
+        <!-- Injected via JS -->
+      </div>
+
+      <!-- Lab Victory Modal -->
+      <div id="lab-modal" class="hidden absolute inset-0 bg-slate-950/90 backdrop-blur-md rounded-2xl flex flex-col items-center justify-center p-6 text-center z-30">
+        <div class="w-14 h-14 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center text-3xl mb-2">
+          🎖️
+        </div>
+        <h3 id="lab-modal-title" class="text-lg font-black text-white mb-1">Part 3 Completed!</h3>
+        <p id="lab-modal-desc" class="text-xs text-slate-300 max-w-md mb-4 leading-relaxed"></p>
+        <button id="lab-next-btn" onclick="handleLabProceed()" class="px-5 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-110 rounded-xl text-xs font-black text-slate-950 shadow-lg transition">
+          Proceed ➡️
+        </button>
+      </div>
+    </section>
+
+    <!-- ================= PART 4: REPORT & SUBMIT ================= -->
+    <section id="tab-report" class="hidden flex-1 flex flex-col bg-slate-900/70 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-2xl">
+      <div class="pb-3 border-b border-slate-800 mb-4 flex justify-between items-center">
+        <div>
+          <h2 class="text-base sm:text-lg font-black text-white flex items-center gap-2">
+            <span>📋 Game Summary & Classroom Submission</span>
+          </h2>
+          <p class="text-xs text-slate-400">Review final stats and submit results directly to your teacher.</p>
+        </div>
+        <div class="px-2.5 py-1 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded-lg text-xs font-bold">
+          S3 Chemistry
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1">
+        
+        <!-- Scorecard -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
+          <div>
+            <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3">
+              🏅 Scorecard & Tiebreaker Summary
+            </h3>
+
+            <div class="space-y-2 text-xs">
+              <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 flex justify-between items-center">
+                <div>
+                  <span class="font-bold text-sky-400 block" id="rep-p1-label">Player 1</span>
+                  <span class="text-[11px] text-slate-400">Match: <span id="rep-p1-match" class="text-white">0</span> | Bus: <span id="rep-p1-bus" class="text-white">0</span> | Lab: <span id="rep-p1-lab" class="text-white">0</span></span>
+                </div>
+                <div class="text-right">
+                  <span class="font-black text-amber-400 text-sm" id="rep-p1-total">0 pts</span>
+                  <span class="text-[10px] text-cyan-400 block font-mono" id="rep-p1-time">Time: 0.0s</span>
+                </div>
+              </div>
+
+              <div id="rep-p2-card" class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 flex justify-between items-center">
+                <div>
+                  <span class="font-bold text-indigo-400 block">Player 2</span>
+                  <span class="text-[11px] text-slate-400">Match: <span id="rep-p2-match" class="text-white">0</span> | Bus: <span id="rep-p2-bus" class="text-white">0</span> | Lab: <span id="rep-p2-lab" class="text-white">0</span></span>
+                </div>
+                <div class="text-right">
+                  <span class="font-black text-amber-400 text-sm" id="rep-p2-total">0 pts</span>
+                  <span class="text-[10px] text-cyan-400 block font-mono" id="rep-p2-time">Time: 0.0s</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Versus Winner Callout -->
+            <div id="versus-winner-box" class="hidden mt-3 p-2.5 bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/40 rounded-xl text-center">
+              <div class="text-[11px] text-slate-300">Winner Declaration:</div>
+              <div class="text-sm font-black text-amber-400" id="versus-winner-text">Player 1 Wins!</div>
+              <div class="text-[10px] text-slate-400" id="versus-winner-sub">Rule: If scores tie, faster total completion time wins!</div>
+            </div>
+          </div>
+
+          <div class="mt-4 p-2.5 bg-slate-900 rounded-lg border border-slate-800 text-[11px] text-slate-400 space-y-1">
+            <div>💡 <strong>Key Review Notes:</strong></div>
+            <div>• <strong>Sodium (Na):</strong> Soft alkali metal cut with a knife; low density (floats on water).</div>
+            <div>• <strong>Mercury (Hg):</strong> Dense silvery liquid metal at room temp ($25^\circ\text{C}$).</div>
+            <div>• <strong>Bromine (Br) & Copper (Cu):</strong> Both have distinct reddish-brown color!</div>
+            <div>• <strong>Diamond & Graphite:</strong> Carbon allotropes — Diamond is hardest; Graphite conducts electricity.</div>
+            <div>• <strong>Sulphur (S):</strong> Yellow non-metal, brittle insulator.</div>
+          </div>
+        </div>
+
+        <!-- Submit Box -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
+          <div>
+            <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
+              📤 Submit to Teacher
+            </h3>
+            <p class="text-xs text-slate-400 mb-3 leading-relaxed">
+              Submit your completed scores directly to your teacher's dashboard.
+            </p>
+
+            <div class="space-y-2 mb-3">
+              <label class="block text-[11px] text-slate-400">Student Name(s) / Class ID:</label>
+              <input id="student-name-input" type="text" placeholder="e.g. S3A Chris Wong & Sam Chan" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">
+            </div>
+
+            <div id="submit-status" class="hidden p-2 rounded-lg text-xs font-semibold text-center mb-2"></div>
+          </div>
+
+          <button id="btn-submit" onclick="submitToTeacher()" class="w-full py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-110 text-slate-950 font-black text-xs rounded-xl shadow-lg transition flex items-center justify-center gap-2">
+            <span>📨 Submit Results</span>
+          </button>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // ==========================================
+    // AUDIO SYNTHESIZER (Web Audio API)
+    // ==========================================
+    let audioCtx = null;
+    function playSfx(type) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === 'flip') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(440, now);
+          osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.linearRampToValueAtTime(0.01, now + 0.08);
+          osc.start(now);
+          osc.stop(now + 0.08);
+        } else if (type === 'correct') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.08);
+          osc.frequency.setValueAtTime(783.99, now + 0.16);
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.linearRampToValueAtTime(0.01, now + 0.28);
+          osc.start(now);
+          osc.stop(now + 0.28);
+        } else if (type === 'wrong') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(180, now);
+          osc.frequency.setValueAtTime(110, now + 0.15);
+          gain.gain.setValueAtTime(0.25, now);
+          gain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+          osc.start(now);
+          osc.stop(now + 0.3);
+        } else if (type === 'horn') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(340, now);
+          osc.frequency.setValueAtTime(420, now + 0.12);
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.linearRampToValueAtTime(0.01, now + 0.35);
+          osc.start(now);
+          osc.stop(now + 0.35);
+        }
+      } catch (e) {}
+    }
+
+    // ==========================================
+    // GLOBAL STATE & 2P TURN SYSTEM
+    // ==========================================
+    let gameMode = '1p'; // '1p' or '2p'
+    let activePlayer = 1; // 1 or 2
+
+    // In 2P mode, the stages follow the exact requested order:
+    // Step 0: P1 Part 1
+    // Step 1: P2 Part 1
+    // Step 2: P1 Part 2
+    // Step 3: P2 Part 2
+    // Step 4: P1 Part 3
+    // Step 5: P2 Part 3
+    // Step 6: Report
+    let versusStageStep = 0;
+
+    const playerStats = {
+      1: { matchScore: 0, matchTime: 0, busScore: 0, busTime: 0, labScore: 0, totalScore: 0, totalTime: 0 },
+      2: { matchScore: 0, matchTime: 0, busScore: 0, busTime: 0, labScore: 0, totalScore: 0, totalTime: 0 }
+    };
+
+    function setGameMode(mode) {
+      gameMode = mode;
+      const btn1p = document.getElementById('mode-btn-1p');
+      const btn2p = document.getElementById('mode-btn-2p');
+      const badge = document.getElementById('player-mode-badge');
+      const versusBanner = document.getElementById('versus-turn-banner');
+      const repP2 = document.getElementById('rep-p2-card');
+      const winnerBox = document.getElementById('versus-winner-box');
+
+      if (mode === '1p') {
+        btn1p.className = "px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold transition shadow";
+        btn2p.className = "px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition";
+        badge.textContent = "1P Solo Mode";
+        badge.className = "text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider bg-sky-500/20 text-sky-300 border border-sky-500/40";
+        versusBanner.classList.add('hidden');
+        repP2.classList.add('hidden');
+        winnerBox.classList.add('hidden');
+        activePlayer = 1;
+        updatePlayerTags();
+        switchTab('match');
+        startMatchGame();
+      } else {
+        btn2p.className = "px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold transition shadow";
+        btn1p.className = "px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition";
+        badge.textContent = "2P Alternating Duel";
+        badge.className = "text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40";
+        versusBanner.classList.remove('hidden');
+        repP2.classList.remove('hidden');
+        winnerBox.classList.remove('hidden');
+        versusStageStep = 0;
+        activePlayer = 1;
+        updateVersusBanner();
+        updatePlayerTags();
+        switchTab('match');
+        startMatchGame();
+      }
+    }
+
+    function updatePlayerTags() {
+      const tagText = gameMode === '2p' ? `Player ${activePlayer}'s Turn` : `Solo Mode`;
+      const tagClass = activePlayer === 1 
+        ? "text-[10px] text-sky-300 bg-sky-500/20 px-2 py-0.5 rounded border border-sky-500/30" 
+        : "text-[10px] text-indigo-300 bg-indigo-500/20 px-2 py-0.5 rounded border border-indigo-500/30";
+
+      ['match', 'bus', 'lab'].forEach(sec => {
+        const el = document.getElementById(`${sec}-current-player-tag`);
+        if (el) {
+          el.textContent = tagText;
+          el.className = tagClass;
+        }
+      });
+    }
+
+    function updateVersusBanner() {
+      const stageDescriptions = [
+        "Stage 1/3: Player 1 — Part 1 (Match)",
+        "Stage 1/3: Player 2 — Part 1 (Match)",
+        "Stage 2/3: Player 1 — Part 2 (Bus Depot)",
+        "Stage 2/3: Player 2 — Part 2 (Bus Depot)",
+        "Stage 3/3: Player 1 — Part 3 (Property Lab)",
+        "Stage 3/3: Player 2 — Part 3 (Property Lab)",
+        "Duel Completed! Viewing Final Report"
+      ];
+      document.getElementById('active-player-name').textContent = stageDescriptions[versusStageStep] || `Player ${activePlayer}`;
+      document.getElementById('p1-summary-score').textContent = `${playerStats[1].totalScore} pts (${playerStats[1].totalTime.toFixed(1)}s)`;
+      document.getElementById('p2-summary-score').textContent = `${playerStats[2].totalScore} pts (${playerStats[2].totalTime.toFixed(1)}s)`;
+    }
+
+    function switchTab(tabId) {
+      ['match', 'bus', 'lab', 'report'].forEach(id => {
+        document.getElementById(`tab-${id}`).classList.add('hidden');
+        const btn = document.getElementById(`nav-${id}`);
+        btn.classList.remove('bg-amber-500', 'text-slate-950', 'font-bold', 'shadow');
+        btn.classList.add('text-slate-400');
+      });
+
+      document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`nav-${tabId}`);
+      activeBtn.classList.add('bg-amber-500', 'text-slate-950', 'font-bold', 'shadow');
+      activeBtn.classList.remove('text-slate-400');
+
+      if (tabId === 'report') {
+        updateReportView();
+      }
+    }
+
+    // ==========================================
+    // PART 1: TRICKY CARD MATCH LOGIC (7 PAIRS = 14 CARDS)
+    // ==========================================
+    let matchDeck = [];
+    let flippedIndices = [];
+    let matchedPairsCount = 0;
+    let matchScore = 0;
+    let matchHP = 100;
+    let matchTimerInterval = null;
+    let matchStartTime = 0;
+    let matchElapsedSeconds = 0;
+    const TOTAL_MATCH_PAIRS = 7;
+
+    const TRICKY_ELEMENTS_POOL = [
+      { z: 5,  sym: "B",  name: "Boron",      clue: "Semi-metal (Z=5)" },
+      { z: 4,  sym: "Be", name: "Beryllium",  clue: "Group II Metal (Z=4)" },
+      { z: 7,  sym: "N",  name: "Nitrogen",   clue: "Gas in air (Z=7)" },
+      { z: 10, sym: "Ne", name: "Neon",       clue: "Noble gas (Z=10)" },
+      { z: 11, sym: "Na", name: "Sodium",     clue: "Alkali metal (Z=11)" },
+      { z: 19, sym: "K",  name: "Potassium",  clue: "Alkali metal (Z=19)" },
+      { z: 15, sym: "P",  name: "Phosphorus", clue: "Solid non-metal (Z=15)" },
+      { z: 9,  sym: "F",  name: "Fluorine",   clue: "Halogen gas (Z=9)" },
+      { z: 12, sym: "Mg", name: "Magnesium",  clue: "Metal ribbon (Z=12)" },
+      { z: 20, sym: "Ca", name: "Calcium",    clue: "Group II metal (Z=20)" },
+      { z: 14, sym: "Si", name: "Silicon",    clue: "Semi-metal / Chip (Z=14)" },
+      { z: 16, sym: "S",  name: "Sulphur",    clue: "Yellow non-metal (Z=16)" },
+      { z: 6,  sym: "C",  name: "Carbon",     clue: "Non-metal (Z=6)" },
+      { z: 17, sym: "Cl", name: "Chlorine",   clue: "Halogen gas (Z=17)" }
+    ];
+
+    function startMatchGame() {
+      clearInterval(matchTimerInterval);
+      document.getElementById('match-modal').classList.add('hidden');
+      document.getElementById('match-confirm-bar').classList.add('hidden');
+
+      matchedPairsCount = 0;
+      matchScore = 0;
+      matchHP = 100;
+      flippedIndices = [];
+      matchElapsedSeconds = 0;
+      updateMatchHUD();
+      updatePlayerTags();
+
+      // Pick 7 tricky pairs
+      const selectedPairs = [...TRICKY_ELEMENTS_POOL].slice(0, TOTAL_MATCH_PAIRS);
+      let cards = [];
+      selectedPairs.forEach(el => {
+        cards.push({ pairId: el.z, kind: 'symbol', text: el.sym, sub: `Z = ${el.z}`, matched: false });
+        cards.push({ pairId: el.z, kind: 'name', text: el.name, sub: el.clue, matched: false });
+      });
+
+      matchDeck = cards.sort(() => 0.5 - Math.random());
+      renderMatchGrid();
+
+      matchStartTime = Date.now();
+      matchTimerInterval = setInterval(() => {
+        matchElapsedSeconds = (Date.now() - matchStartTime) / 1000;
+        document.getElementById('match-timer').textContent = `${matchElapsedSeconds.toFixed(1)}s`;
+      }, 100);
+    }
+
+    function updateMatchHUD() {
+      document.getElementById('match-score').textContent = matchScore;
+      document.getElementById('match-hp-text').textContent = `${matchHP}/100`;
+      const bar = document.getElementById('match-hp-bar');
+      bar.style.width = `${Math.max(0, matchHP)}%`;
+      bar.className = matchHP <= 30 ? "bg-rose-600 h-full transition-all duration-300" : "bg-gradient-to-r from-rose-500 to-emerald-400 h-full transition-all duration-300";
+    }
+
+    function renderMatchGrid() {
+      const grid = document.getElementById('match-grid');
+      grid.innerHTML = '';
+
+      matchDeck.forEach((card, index) => {
+        const cardEl = document.createElement('div');
+        cardEl.className = "perspective-1000 h-24 cursor-pointer select-none";
+        cardEl.id = `card-wrap-${index}`;
+        cardEl.onclick = () => onMatchCardClick(index);
+
+        cardEl.innerHTML = `
+          <div id="card-inner-${index}" class="relative w-full h-full transform-style-preserve-3d transition-transform duration-300 rounded-xl shadow border border-slate-700">
+            <div class="absolute inset-0 backface-hidden bg-slate-900 flex flex-col items-center justify-center rounded-xl hover:border-amber-400 transition-colors">
+              <span class="text-lg">🧪</span>
+              <span class="text-[9px] font-mono text-amber-400/80 font-bold">#${index + 1}</span>
+            </div>
+            <div class="absolute inset-0 backface-hidden rotate-y-180 rounded-xl flex flex-col items-center justify-center p-1 text-center ${
+              card.kind === 'symbol'
+                ? 'bg-gradient-to-br from-amber-500 to-orange-600 text-slate-950 font-black'
+                : 'bg-gradient-to-br from-cyan-600 to-blue-800 text-white font-bold'
+            }">
+              <span class="${card.kind === 'symbol' ? 'text-2xl font-black' : 'text-xs font-extrabold'} leading-tight">
+                ${card.text}
+              </span>
+              <span class="text-[8px] opacity-90 mt-0.5 uppercase tracking-wider font-mono">
+                ${card.sub}
+              </span>
+            </div>
+          </div>
+        `;
+        grid.appendChild(cardEl);
+      });
+    }
+
+    function onMatchCardClick(index) {
+      if (matchDeck[index].matched || flippedIndices.includes(index)) return;
+
+      // If 2 cards already flipped and user taps another card, default to NO MATCH (flip back with no penalty)
+      if (flippedIndices.length >= 2) {
+        cancelCardSelection();
+      }
+
+      playSfx('flip');
+      document.getElementById(`card-inner-${index}`).classList.add('rotate-y-180');
+      flippedIndices.push(index);
+
+      if (flippedIndices.length === 2) {
+        const c1 = matchDeck[flippedIndices[0]];
+        const c2 = matchDeck[flippedIndices[1]];
+        document.getElementById('confirm-card-1').textContent = c1.text;
+        document.getElementById('confirm-card-2').textContent = c2.text;
+        document.getElementById('match-confirm-bar').classList.remove('hidden');
+      }
+    }
+
+    function cancelCardSelection() {
+      flippedIndices.forEach(idx => {
+        document.getElementById(`card-inner-${idx}`).classList.remove('rotate-y-180');
+      });
+      flippedIndices = [];
+      document.getElementById('match-confirm-bar').classList.add('hidden');
+    }
+
+    function confirmCardMatch() {
+      if (flippedIndices.length !== 2) return;
+      const [i1, i2] = flippedIndices;
+      const c1 = matchDeck[i1];
+      const c2 = matchDeck[i2];
+      document.getElementById('match-confirm-bar').classList.add('hidden');
+
+      if (c1.pairId === c2.pairId && c1.kind !== c2.kind) {
+        playSfx('correct');
+        c1.matched = true;
+        c2.matched = true;
+        matchScore += 100;
+        matchedPairsCount++;
+
+        setTimeout(() => {
+          document.getElementById(`card-wrap-${i1}`).classList.add('opacity-30', 'pointer-events-none', 'scale-95', 'transition');
+          document.getElementById(`card-wrap-${i2}`).classList.add('opacity-30', 'pointer-events-none', 'scale-95', 'transition');
+          flippedIndices = [];
+          updateMatchHUD();
+
+          if (matchedPairsCount === TOTAL_MATCH_PAIRS) {
+            onMatchComplete(true);
+          }
+        }, 250);
+      } else {
+        playSfx('wrong');
+        matchHP -= 20;
+        matchScore = Math.max(0, matchScore - 30);
+        updateMatchHUD();
+
+        const wrap1 = document.getElementById(`card-wrap-${i1}`);
+        const wrap2 = document.getElementById(`card-wrap-${i2}`);
+        wrap1.classList.add('animate-shake');
+        wrap2.classList.add('animate-shake');
+
+        setTimeout(() => {
+          wrap1.classList.remove('animate-shake');
+          wrap2.classList.remove('animate-shake');
+          document.getElementById(`card-inner-${i1}`).classList.remove('rotate-y-180');
+          document.getElementById(`card-inner-${i2}`).classList.remove('rotate-y-180');
+          flippedIndices = [];
+
+          if (matchHP <= 0) {
+            onMatchComplete(false);
+          }
+        }, 650);
+      }
+    }
+
+    function onMatchComplete(isVictory) {
+      clearInterval(matchTimerInterval);
+      playerStats[activePlayer].matchScore = matchScore;
+      playerStats[activePlayer].matchTime = matchElapsedSeconds;
+      calcPlayerTotal(activePlayer);
+
+      const modal = document.getElementById('match-modal');
+      const icon = document.getElementById('match-modal-icon');
+      const title = document.getElementById('match-modal-title');
+      const desc = document.getElementById('match-modal-desc');
+      const nextBtn = document.getElementById('match-next-btn');
+
+      if (isVictory) {
+        icon.textContent = "🎉";
+        icon.className = "w-14 h-14 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center text-3xl mb-2";
+        title.textContent = `Player ${activePlayer}: Match Cleared!`;
+        desc.textContent = `Score: ${matchScore} pts in ${matchElapsedSeconds.toFixed(1)}s (HP: ${matchHP}%).`;
+      } else {
+        icon.textContent = "💀";
+        icon.className = "w-14 h-14 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/40 flex items-center justify-center text-3xl mb-2";
+        title.textContent = `Player ${activePlayer}: HP Depleted!`;
+        desc.textContent = `Final Score: ${matchScore} pts in ${matchElapsedSeconds.toFixed(1)}s.`;
+      }
+
+      if (gameMode === '2p') {
+        if (versusStageStep === 0) {
+          nextBtn.textContent = "Pass to Player 2 (Part 1) ➡️";
+        } else {
+          nextBtn.textContent = "Proceed to Player 1 (Part 2) 🚌 ➡️";
+        }
+      } else {
+        nextBtn.textContent = "Next: Part 2 Bus Depot 🚌 ➡️";
+      }
+
+      modal.classList.remove('hidden');
+    }
+
+    function handleMatchProceed() {
+      document.getElementById('match-modal').classList.add('hidden');
+      if (gameMode === '2p') {
+        if (versusStageStep === 0) {
+          // P1 just finished Part 1 -> P2 plays Part 1
+          versusStageStep = 1;
+          activePlayer = 2;
+          updateVersusBanner();
+          updatePlayerTags();
+          startMatchGame();
+        } else if (versusStageStep === 1) {
+          // P2 just finished Part 1 -> P1 plays Part 2
+          versusStageStep = 2;
+          activePlayer = 1;
+          updateVersusBanner();
+          updatePlayerTags();
+          switchTab('bus');
+          startBusGame();
+        }
+      } else {
+        switchTab('bus');
+        startBusGame();
+      }
+    }
+
+    // ==========================================
+    // PART 2: BUS TERMINAL DEPOT (DRAG & DROP, 36 ELEMENTS, 4 SEMI-METALS)
+    // ==========================================
+    let busQueue = [];
+    let busSeats = { metal: [], nonmetal: [], semimetal: [] };
+    let busesDeparted = 0;
+    let elementsBoardedCount = 0;
+    let busScore = 0;
+    let busTimerInterval = null;
+    let busStartTime = 0;
+    let busElapsedSeconds = 0;
+    let draggedQueueIndex = null;
+    const TOTAL_ELEMENTS_TO_BOARD = 36;
+    const BUS_CAPACITY = 3;
+
+    const BASE_METALS = [
+      { sym: "Li", name: "Lithium", z: 3, type: "metal" },
+      { sym: "Be", name: "Beryllium", z: 4, type: "metal" },
+      { sym: "Na", name: "Sodium", z: 11, type: "metal" },
+      { sym: "Mg", name: "Magnesium", z: 12, type: "metal" },
+      { sym: "Al", name: "Aluminium", z: 13, type: "metal" },
+      { sym: "K",  name: "Potassium", z: 19, type: "metal" },
+      { sym: "Ca", name: "Calcium", z: 20, type: "metal" },
+      { sym: "Hg", name: "Mercury", z: 80, type: "metal" },
+      { sym: "Cu", name: "Copper", z: 29, type: "metal" }
+    ];
+
+    const BASE_NONMETALS = [
+      { sym: "H",  name: "Hydrogen", z: 1, type: "nonmetal" },
+      { sym: "He", name: "Helium", z: 2, type: "nonmetal" },
+      { sym: "C",  name: "Carbon", z: 6, type: "nonmetal" },
+      { sym: "N",  name: "Nitrogen", z: 7, type: "nonmetal" },
+      { sym: "O",  name: "Oxygen", z: 8, type: "nonmetal" },
+      { sym: "F",  name: "Fluorine", z: 9, type: "nonmetal" },
+      { sym: "Ne", name: "Neon", z: 10, type: "nonmetal" },
+      { sym: "P",  name: "Phosphorus", z: 15, type: "nonmetal" },
+      { sym: "S",  name: "Sulphur", z: 16, type: "nonmetal" },
+      { sym: "Cl", name: "Chlorine", z: 17, type: "nonmetal" },
+      { sym: "Ar", name: "Argon", z: 18, type: "nonmetal" },
+      { sym: "Br", name: "Bromine", z: 35, type: "nonmetal" },
+      { sym: "I",  name: "Iodine", z: 53, type: "nonmetal" }
+    ];
+
+    const BASE_SEMIMETALS = [
+      { sym: "B",  name: "Boron", z: 5, type: "semimetal" },
+      { sym: "Si", name: "Silicon", z: 14, type: "semimetal" }
+    ];
+
+    function create36ElementsQueue() {
+      // Exactly 4 semi-metals in total
+      const semi = [
+        { ...BASE_SEMIMETALS[0] }, { ...BASE_SEMIMETALS[0] },
+        { ...BASE_SEMIMETALS[1] }, { ...BASE_SEMIMETALS[1] }
+      ];
+
+      // 16 Metals
+      let metals = [];
+      while (metals.length < 16) {
+        const pick = BASE_METALS[Math.floor(Math.random() * BASE_METALS.length)];
+        metals.push({ ...pick });
+      }
+
+      // 16 Non-metals
+      let nonmetals = [];
+      while (nonmetals.length < 16) {
+        const pick = BASE_NONMETALS[Math.floor(Math.random() * BASE_NONMETALS.length)];
+        nonmetals.push({ ...pick });
+      }
+
+      // 4 + 16 + 16 = 36 elements
+      return [...semi, ...metals, ...nonmetals].sort(() => 0.5 - Math.random());
+    }
+
+    function startBusGame() {
+      clearInterval(busTimerInterval);
+      document.getElementById('bus-modal').classList.add('hidden');
+
+      busesDeparted = 0;
+      elementsBoardedCount = 0;
+      busScore = 0;
+      busElapsedSeconds = 0;
+      draggedQueueIndex = null;
+      busSeats = { metal: [], nonmetal: [], semimetal: [] };
+
+      busQueue = create36ElementsQueue();
+
+      document.getElementById('bus-departed-count').textContent = `0`;
+      document.getElementById('bus-score').textContent = busScore;
+      document.getElementById('bus-boarded-stat').textContent = `0 / ${TOTAL_ELEMENTS_TO_BOARD}`;
+      updateSemiMetalBadge();
+      updatePlayerTags();
+
+      renderBusQueue();
+      renderAllBusSeats();
+
+      busStartTime = Date.now();
+      busTimerInterval = setInterval(() => {
+        busElapsedSeconds = (Date.now() - busStartTime) / 1000;
+        document.getElementById('bus-timer').textContent = `${busElapsedSeconds.toFixed(1)}s`;
+      }, 100);
+
+      showBusFeedback("🚏 Drag an element token below and drop it onto its bus!");
+    }
+
+    function updateSemiMetalBadge() {
+      const remainingSemi = busQueue.filter(e => e.type === 'semimetal').length;
+      document.getElementById('semimetal-quota-text').textContent = `Semi-metals waiting: ${remainingSemi} / 4`;
+    }
+
+    function renderBusQueue() {
+      const container = document.getElementById('element-queue');
+      container.innerHTML = '';
+      document.getElementById('bus-boarded-stat').textContent = `${elementsBoardedCount} / ${TOTAL_ELEMENTS_TO_BOARD}`;
+
+      if (busQueue.length === 0) {
+        container.innerHTML = `<span class="text-xs text-emerald-400 font-bold py-2">🏁 All 36 elements have boarded!</span>`;
+        return;
+      }
+
+      busQueue.forEach((el, index) => {
+        const card = document.createElement('div');
+        card.id = `draggable-el-${index}`;
+        card.className = "draggable-element flex-shrink-0 px-3 py-2 rounded-xl border bg-slate-900 hover:bg-slate-800 text-white border-slate-700 shadow-md transition-transform hover:scale-105";
+        card.setAttribute('draggable', 'true');
+
+        card.innerHTML = `
+          <div class="text-[8px] font-mono opacity-70">Z = ${el.z}</div>
+          <div class="text-base font-black leading-tight text-amber-400">${el.sym}</div>
+          <div class="text-[9px] text-slate-300 truncate max-w-[70px]">${el.name}</div>
+        `;
+
+        // Desktop HTML5 Drag
+        card.ondragstart = (e) => {
+          draggedQueueIndex = index;
+          e.dataTransfer.setData('text/plain', index);
+          e.dataTransfer.effectAllowed = 'move';
+          card.classList.add('opacity-40');
+        };
+        card.ondragend = () => {
+          draggedQueueIndex = null;
+          card.classList.remove('opacity-40');
+        };
+
+        // Touch drag for classroom touchscreens (only active on touch events, NEVER on mouse)
+        setupTouchDrag(card, index);
+
+        container.appendChild(card);
+      });
+    }
+
+    // Touchscreen-only drag helper (no mouse event interference)
+    function setupTouchDrag(card, index) {
+      card.addEventListener('touchstart', (e) => {
+        if (!e.touches || e.touches.length === 0) return;
+        const touch = e.touches[0];
+        draggedQueueIndex = index;
+
+        const clone = card.cloneNode(true);
+        clone.id = 'touch-drag-ghost';
+        clone.style.position = 'fixed';
+        clone.style.zIndex = '9999';
+        clone.style.pointerEvents = 'none';
+        clone.style.opacity = '0.85';
+        clone.style.transform = 'translate(-50%, -50%) scale(1.08)';
+        clone.style.left = `${touch.clientX}px`;
+        clone.style.top = `${touch.clientY}px`;
+        document.body.appendChild(clone);
+
+        const moveHandler = (moveEvent) => {
+          if (!moveEvent.touches || moveEvent.touches.length === 0) return;
+          const t = moveEvent.touches[0];
+          clone.style.left = `${t.clientX}px`;
+          clone.style.top = `${t.clientY}px`;
+        };
+
+        const endHandler = (endEvent) => {
+          window.removeEventListener('touchmove', moveHandler);
+          window.removeEventListener('touchend', endHandler);
+          window.removeEventListener('touchcancel', endHandler);
+          if (clone && clone.parentNode) clone.parentNode.removeChild(clone);
+
+          if (!endEvent.changedTouches || endEvent.changedTouches.length === 0) return;
+          const lastTouch = endEvent.changedTouches[0];
+          const elemBelow = document.elementFromPoint(lastTouch.clientX, lastTouch.clientY);
+          if (elemBelow) {
+            const busZone = elemBelow.closest('.bus-drop-zone');
+            if (busZone) {
+              if (busZone.id === 'bus-box-metal') handleDropOnBus('metal', index);
+              else if (busZone.id === 'bus-box-nonmetal') handleDropOnBus('nonmetal', index);
+              else if (busZone.id === 'bus-box-semimetal') handleDropOnBus('semimetal', index);
+            }
+          }
+        };
+
+        window.addEventListener('touchmove', moveHandler, { passive: false });
+        window.addEventListener('touchend', endHandler);
+        window.addEventListener('touchcancel', endHandler);
+      }, { passive: true });
+    }
+
+    function onBusDragOver(e) {
+      e.preventDefault();
+      e.currentTarget.classList.add('drag-hover');
+    }
+
+    function onBusDragLeave(e) {
+      e.currentTarget.classList.remove('drag-hover');
+    }
+
+    function onBusDrop(e, busType) {
+      e.preventDefault();
+      e.currentTarget.classList.remove('drag-hover');
+      const idx = draggedQueueIndex !== null ? draggedQueueIndex : parseInt(e.dataTransfer.getData('text/plain'));
+      handleDropOnBus(busType, idx);
+    }
+
+    function handleDropOnBus(busType, queueIdx) {
+      if (queueIdx === null || isNaN(queueIdx) || !busQueue[queueIdx]) return;
+      const el = busQueue[queueIdx];
+      const isCorrect = (el.type === busType);
+
+      if (isCorrect) {
+        playSfx('correct');
+        busScore += 40;
+        elementsBoardedCount++;
+        document.getElementById('bus-score').textContent = busScore;
+
+        busQueue.splice(queueIdx, 1);
+        draggedQueueIndex = null;
+        busSeats[busType].push(el);
+
+        showBusFeedback(`✅ Boarded! ${el.name} (${el.sym}) into ${busType.toUpperCase()} bus! (+40 pts)`);
+        updateSemiMetalBadge();
+        renderBusQueue();
+        renderAllBusSeats();
+
+        if (busSeats[busType].length === BUS_CAPACITY) {
+          departBus(busType);
+        }
+
+        if (elementsBoardedCount === TOTAL_ELEMENTS_TO_BOARD) {
+          flushRemainingBuses();
+        }
+
+      } else {
+        playSfx('horn');
+        busScore = Math.max(0, busScore - 40);
+        document.getElementById('bus-score').textContent = busScore;
+
+        const box = document.getElementById(`bus-box-${busType}`);
+        box.classList.add('animate-shake');
+        setTimeout(() => box.classList.remove('animate-shake'), 350);
+
+        let tip = `${el.name} (${el.sym}) is NOT a ${busType}! (-40 pts)`;
+        if (el.sym === 'Hg') tip = "⚠️ Mercury (Hg) is a LIQUID METAL! (-40 pts)";
+        if (el.sym === 'C') tip = "⚠️ Carbon (C) is a NON-METAL! (-40 pts)";
+        if (el.sym === 'Br') tip = "⚠️ Bromine (Br) is a reddish-brown NON-METAL! (-40 pts)";
+        if (el.sym === 'B' || el.sym === 'Si') tip = "⚠️ Boron (B) and Silicon (Si) belong to the SEMI-METAL bus! (-40 pts)";
+
+        showBusFeedback(`❌ ${tip}`);
+      }
+    }
+
+    function flushRemainingBuses() {
+      ['metal', 'nonmetal', 'semimetal'].forEach(type => {
+        if (busSeats[type].length > 0) {
+          setTimeout(() => departBus(type), 300);
+        }
+      });
+      setTimeout(() => {
+        if (areAllBusesEmpty()) onBusComplete();
+      }, 1200);
+    }
+
+    function departBus(busType) {
+      if (busSeats[busType].length === 0) return;
+      playSfx('horn');
+      busesDeparted++;
+      busScore += 150;
+      document.getElementById('bus-departed-count').textContent = `${busesDeparted}`;
+      document.getElementById('bus-score').textContent = busScore;
+
+      const busBox = document.getElementById(`bus-box-${busType}`);
+      busBox.classList.add('animate-bus-drive');
+      showBusFeedback(`🚌💨 Full ${busType.toUpperCase()} Bus DEPARTED safely! (+150 Bus Bonus!)`);
+
+      setTimeout(() => {
+        busSeats[busType] = [];
+        busBox.classList.remove('animate-bus-drive');
+        renderAllBusSeats();
+
+        if (elementsBoardedCount === TOTAL_ELEMENTS_TO_BOARD && areAllBusesEmpty()) {
+          onBusComplete();
+        }
+      }, 750);
+    }
+
+    function areAllBusesEmpty() {
+      return busSeats.metal.length === 0 && busSeats.nonmetal.length === 0 && busSeats.semimetal.length === 0;
+    }
+
+    function renderAllBusSeats() {
+      ['metal', 'nonmetal', 'semimetal'].forEach(type => {
+        const seats = busSeats[type];
+        document.getElementById(`${type}-seats-count`).textContent = `${seats.length} / ${BUS_CAPACITY}`;
+        for (let i = 0; i < BUS_CAPACITY; i++) {
+          const seatEl = document.getElementById(`${type}-seat-${i}`);
+          if (seats[i]) {
+            seatEl.className = "h-14 rounded-lg border border-emerald-400/50 bg-emerald-950/40 flex flex-col items-center justify-center text-center p-1 text-white font-bold animate-pulse";
+            seatEl.innerHTML = `
+              <span class="text-xs font-black">${seats[i].sym}</span>
+              <span class="text-[8px] text-slate-300 truncate">${seats[i].name}</span>
+            `;
+          } else {
+            seatEl.className = "h-14 rounded-lg border border-dashed border-slate-700 bg-slate-900/30 flex flex-col items-center justify-center text-center p-1 text-[10px] text-slate-500";
+            seatEl.innerHTML = `💺 Drop here`;
+          }
+        }
+      });
+    }
+
+    function showBusFeedback(msg) {
+      document.getElementById('bus-feedback').innerHTML = msg;
+    }
+
+    function onBusComplete() {
+      clearInterval(busTimerInterval);
+      playerStats[activePlayer].busScore = busScore;
+      playerStats[activePlayer].busTime = busElapsedSeconds;
+      calcPlayerTotal(activePlayer);
+
+      const modal = document.getElementById('bus-modal');
+      const title = document.getElementById('bus-modal-title');
+      const desc = document.getElementById('bus-modal-desc');
+      const nextBtn = document.getElementById('bus-next-btn');
+
+      title.textContent = `Player ${activePlayer}: All 36 Elements Cleared!`;
+      desc.textContent = `Player ${activePlayer} scored ${busScore} pts in ${busElapsedSeconds.toFixed(1)}s!`;
+
+      if (gameMode === '2p') {
+        if (versusStageStep === 2) {
+          nextBtn.textContent = "Pass to Player 2 (Part 2) ➡️";
+        } else {
+          nextBtn.textContent = "Proceed to Player 1 (Part 3 Lab) 🔬 ➡️";
+        }
+      } else {
+        nextBtn.textContent = "Next: Part 3 Property Lab 🔬 ➡️";
+      }
+
+      modal.classList.remove('hidden');
+    }
+
+    function handleBusProceed() {
+      document.getElementById('bus-modal').classList.add('hidden');
+      if (gameMode === '2p') {
+        if (versusStageStep === 2) {
+          // P1 finished Part 2 -> P2 plays Part 2
+          versusStageStep = 3;
+          activePlayer = 2;
+          updateVersusBanner();
+          updatePlayerTags();
+          startBusGame();
+        } else if (versusStageStep === 3) {
+          // P2 finished Part 2 -> P1 plays Part 3
+          versusStageStep = 4;
+          activePlayer = 1;
+          updateVersusBanner();
+          updatePlayerTags();
+          switchTab('lab');
+          startLabGame();
+        }
+      } else {
+        switchTab('lab');
+        startLabGame();
+      }
+    }
+
+    // ==========================================
+    // PART 3: S3 PHYSICAL PROPERTY LAB (CURRICULUM-ALIGNED QUESTION BANK)
+    // ==========================================
+    // Strictly testing S3 syllabus physical properties:
+    // 1. Metals: Shiny lustre, good electrical/heat conductors, malleable & ductile, high density
+    // 2. Non-metals: Dull (if solid), poor conductors (insulators), brittle (if solid), low density
+    // 3. Key Special Exceptions:
+    //    - Density: Sodium (Na) is a metal with LOW density (floats on water)
+    //    - Hardness: Sodium (Na) is very soft (cut with knife); Diamond (C) is extremely hard
+    //    - State at 25°C: Mercury (Hg) is liquid metal; Bromine (Br) is liquid non-metal
+    //    - Electrical Conduction: Graphite (C) is a non-metal that conducts electricity
+    //    - Lustre trap: Silicon (Si) has shiny metallic lustre (semi-metal)
+    //    - Distinctive Colours: Copper (Cu) reddish-brown metal; Bromine (Br) reddish-brown liquid; Sulphur (S) yellow solid; Chlorine (Cl) yellow-green gas
+    const LAB_QUESTION_BANK = [
+      {
+        id: "na_density",
+        elementKeys: ["Na"],
+        title: "Station: Density Test (Floats on Water)",
+        prompt: "Metals generally have high density and sink in water. Which metal is a famous special exception that has low density and floats on water?",
+        hint: "Special low-density alkali metal ($Z=11$)!",
+        toolIcon: "🌊",
+        toolInitial: "Density Test",
+        toolFeedback: "🌊 Floats! Sodium (Na) is a special metal with low density that floats on water!",
+        correctChoice: "Sodium (Na)",
+        choices: ["Sodium (Na)", "Calcium (Ca)", "Magnesium (Mg)"]
+      },
+      {
+        id: "na_soft",
+        elementKeys: ["Na"],
+        title: "Station: Hardness Test (Knife Slice)",
+        prompt: "Metals are generally hard solids. Which metal is an exception, being so soft that it can be easily cut with a knife like butter?",
+        hint: "Soft alkali metal ($Z=11$)!",
+        toolIcon: "🔪",
+        toolInitial: "Slice Test",
+        toolFeedback: "🧈 Sliced cleanly! Sodium (Na) is an exceptionally soft metal!",
+        correctChoice: "Sodium (Na)",
+        choices: ["Sodium (Na)", "Iron (Fe)", "Aluminium (Al)"]
+      },
+      {
+        id: "hg_liquid",
+        elementKeys: ["Hg"],
+        title: "Station: Physical State at Room Temp ($25^\\circ\\text{C}$)",
+        prompt: "Almost all metals are solids at room temperature ($25^\\circ\\text{C}$). Which metal is the only liquid metal at room temperature?",
+        hint: "Silvery rolling liquid metal ($Z=80$)!",
+        toolIcon: "🌡️",
+        toolInitial: "State Test",
+        toolFeedback: "💧 Rolling silvery liquid droplets! Mercury (Hg) is liquid at 25°C!",
+        correctChoice: "Mercury (Hg)",
+        choices: ["Mercury (Hg)", "Silver (Ag)", "Lead (Pb)"]
+      },
+      {
+        id: "br_liquid",
+        elementKeys: ["Br"],
+        title: "Station: Non-Metal Physical State at $25^\\circ\\text{C}$",
+        prompt: "Most non-metals are gases or solids at room temperature. Which element is the ONLY non-metal that is a liquid at room temperature ($25^\\circ\\text{C}$)?",
+        hint: "Dense reddish-brown liquid halogen ($Z=35$)!",
+        toolIcon: "🧪",
+        toolInitial: "State Test",
+        toolFeedback: "🧪 Reddish-brown liquid! Bromine (Br) is the only liquid non-metal!",
+        correctChoice: "Bromine (Br)",
+        choices: ["Bromine (Br)", "Chlorine (Cl)", "Iodine (I)"]
+      },
+      {
+        id: "cu_color",
+        elementKeys: ["Cu"],
+        title: "Station: Metal Colour Inspection",
+        prompt: "Almost all metals have a silvery-grey appearance. Which metal is a notable exception with a distinctive reddish-brown colour?",
+        hint: "Malleable, ductile reddish-brown metal ($Z=29$)!",
+        toolIcon: "🎨",
+        toolInitial: "Colour Test",
+        toolFeedback: "🎨 Distinctive reddish-brown colour confirmed for Copper (Cu)!",
+        correctChoice: "Copper (Cu)",
+        choices: ["Copper (Cu)", "Aluminium (Al)", "Magnesium (Mg)"]
+      },
+      {
+        id: "br_cu_color",
+        elementKeys: ["Br", "Cu"],
+        title: "Station: Reddish-Brown Palette Pair",
+        prompt: "Which pair of elements both distinctly display an iconic reddish-brown colour (one a liquid non-metal, one a ductile metal)?",
+        hint: "One is halogen Br; the other is metal Cu!",
+        toolIcon: "🎨",
+        toolInitial: "Red-Brown",
+        toolFeedback: "🎨 Bromine (Br) and Copper (Cu) are both reddish-brown!",
+        correctChoice: "Bromine & Copper",
+        choices: ["Bromine & Copper", "Chlorine & Iron", "Sulphur & Gold"]
+      },
+      {
+        id: "graphite_conduct",
+        elementKeys: ["C", "Graphite"],
+        title: "Station: Electrical Conductivity Probe",
+        prompt: "Non-metals are generally electrical insulators (poor conductors). Which non-metal allotrope is an exception that conducts electricity?",
+        hint: "Forms layers of carbon atoms with free-moving electrons!",
+        toolIcon: "⚡",
+        toolInitial: "Circuit Probe",
+        toolFeedback: "💡 Bulb glowed brightly! Graphite (C) conducts electricity!",
+        correctChoice: "Graphite (C)",
+        choices: ["Graphite (C)", "Sulphur (S)", "Phosphorus (P)"]
+      },
+      {
+        id: "diamond_hard",
+        elementKeys: ["C", "Diamond"],
+        title: "Station: Scratch & Hardness Test",
+        prompt: "Which form of non-metal carbon is exceptionally hard, making it the hardest natural substance known?",
+        hint: "Rigid 3D giant tetrahedral structure!",
+        toolIcon: "💎",
+        toolInitial: "Hardness Test",
+        toolFeedback: "💎 Scratched cleanly! Diamond (C) is extremely hard!",
+        correctChoice: "Diamond (C)",
+        choices: ["Diamond (C)", "Graphite (C)", "Sulphur (S)"]
+      },
+      {
+        id: "sulphur_brittle",
+        elementKeys: ["S"],
+        title: "Station: Brittleness vs Malleability (Hammer Test)",
+        prompt: "When struck with a hammer, which yellow solid non-metal shatters into powder because it is brittle (cannot be bent or hammered into sheets)?",
+        hint: "Solid non-metal with symbol S!",
+        toolIcon: "🔨",
+        toolInitial: "Hammer Test",
+        toolFeedback: "💥 Crumbled into powder! Sulphur (S) is brittle, not malleable!",
+        correctChoice: "Sulphur (S)",
+        choices: ["Sulphur (S)", "Copper (Cu)", "Aluminium (Al)"]
+      },
+      {
+        id: "s_color",
+        elementKeys: ["S"],
+        title: "Station: Solid Non-Metal Colour",
+        prompt: "Which solid non-metal element has a bright, distinct yellow colour, dull appearance, and is an electrical insulator?",
+        hint: "Yellow solid non-metal ($Z=16$)!",
+        toolIcon: "🟡",
+        toolInitial: "Colour Test",
+        toolFeedback: "🟡 Bright yellow solid confirmed! Sulphur (S) is a yellow non-metal!",
+        correctChoice: "Sulphur (S)",
+        choices: ["Sulphur (S)", "Carbon (C)", "Phosphorus (P)"]
+      },
+      {
+        id: "al_malleable",
+        elementKeys: ["Al"],
+        title: "Station: Malleability Test",
+        prompt: "Metals are malleable (can be hammered or rolled into thin sheets without breaking). Which shiny metal can be rolled into very thin sheets?",
+        hint: "Group III metal with symbol Al!",
+        toolIcon: "🥞",
+        toolInitial: "Rolling Test",
+        toolFeedback: "🥞 Rolled flat into thin sheet! Aluminium (Al) is highly malleable!",
+        correctChoice: "Aluminium (Al)",
+        choices: ["Aluminium (Al)", "Silicon (Si)", "Sulphur (S)"]
+      },
+      {
+        id: "cu_ductile",
+        elementKeys: ["Cu"],
+        title: "Station: Ductility (Wire Drawing)",
+        prompt: "Metals are ductile (can be pulled and stretched into long thin wires). Which reddish-brown metal is ductile and a good electrical conductor?",
+        hint: "Common ductile metal with symbol Cu!",
+        toolIcon: "🔌",
+        toolInitial: "Wire Test",
+        toolFeedback: "🔌 Stretched into wire! Copper (Cu) is ductile & conductive!",
+        correctChoice: "Copper (Cu)",
+        choices: ["Copper (Cu)", "Silicon (Si)", "Sulphur (S)"]
+      },
+      {
+        id: "si_lustre",
+        elementKeys: ["Si"],
+        title: "Station: Lustre Inspection (Shiny vs Dull)",
+        prompt: "Silicon (Si, Z=14) is a semi-metal. Does it look shiny (like a metal) or dull (like most solid non-metals)?",
+        hint: "Look at its surface reflection under the laboratory lamp!",
+        toolIcon: "✨",
+        toolInitial: "Lustre Test",
+        toolFeedback: "✨ Shiny metallic lustre! Silicon (Si) has a shiny dark-grey lustre (even though it is brittle)!",
+        correctChoice: "Shiny grey lustre",
+        choices: ["Shiny grey lustre", "Dull non-reflective", "Transparent liquid"]
+      },
+      {
+        id: "p_dull_insulator",
+        elementKeys: ["P"],
+        title: "Station: Lustre & Electrical Conductivity",
+        prompt: "Metals have shiny lustre and conduct electricity. In contrast, which solid non-metal has a dull appearance and is an electrical insulator?",
+        hint: "Group V solid non-metal ($Z=15$)!",
+        toolIcon: "🧱",
+        toolInitial: "Surface Scan",
+        toolFeedback: "🧱 Dull surface and non-conducting! Phosphorus (P) is a dull non-metal insulator!",
+        correctChoice: "Phosphorus (P)",
+        choices: ["Phosphorus (P)", "Magnesium (Mg)", "Calcium (Ca)"]
+      },
+      {
+        id: "cl_gas_color",
+        elementKeys: ["Cl"],
+        title: "Station: Halogen Gas State & Colour",
+        prompt: "Which non-metal element is a pale yellow-green gas at standard room temperature ($25^\\circ\\text{C}$)?",
+        hint: "Group VII halogen gas with symbol Cl!",
+        toolIcon: "💨",
+        toolInitial: "Gas Chamber",
+        toolFeedback: "💨 Pale yellow-green gas detected! Chlorine (Cl) is a gas at room temp!",
+        correctChoice: "Chlorine (Cl)",
+        choices: ["Chlorine (Cl)", "Bromine (Br)", "Iodine (I)"]
+      },
+      {
+        id: "mg_metal_prop",
+        elementKeys: ["Mg"],
+        title: "Station: Typical Metal Properties",
+        prompt: "Which of the following elements has a shiny silvery lustre, high density, and is a good conductor of electricity?",
+        hint: "Group II metal ribbon ($Z=12$)!",
+        toolIcon: "⚡",
+        toolInitial: "Conductor Test",
+        toolFeedback: "⚡ Good conductor & shiny! Magnesium (Mg) exhibits typical metallic properties!",
+        correctChoice: "Magnesium (Mg)",
+        choices: ["Magnesium (Mg)", "Sulphur (S)", "Phosphorus (P)"]
+      },
+      {
+        id: "ca_metal_density",
+        elementKeys: ["Ca"],
+        title: "Station: Metal Density (Sinks in Water)",
+        prompt: "Metals generally have high density and sink in water. Which of the following is a shiny solid metal with high density that sinks in water?",
+        hint: "Group II metal ($Z=20$), unlike the low-density exception Sodium!",
+        toolIcon: "⚓",
+        toolInitial: "Sink Test",
+        toolFeedback: "⚓ Sinks! Calcium (Ca) has high density typical of metals!",
+        correctChoice: "Calcium (Ca)",
+        choices: ["Calcium (Ca)", "Sodium (Na)", "Hydrogen (H)"]
+      },
+      {
+        id: "h_gas_state",
+        elementKeys: ["H"],
+        title: "Station: Lightest Gas Physical State",
+        prompt: "Hydrogen (H, Z=1) is a non-metal. What is its physical state at room temperature ($25^\\circ\\text{C}$), and how does its density compare to metals?",
+        hint: "It is a non-metal gas!",
+        toolIcon: "🎈",
+        toolInitial: "State Scan",
+        toolFeedback: "🎈 Colourless gas with low density! Hydrogen is a gas at room temp!",
+        correctChoice: "Low density colourless gas",
+        choices: ["Low density colourless gas", "Dense silvery liquid", "High density shiny solid"]
+      },
+      {
+        id: "o_gas_state",
+        elementKeys: ["O"],
+        title: "Station: Atmospheric Non-Metal State",
+        prompt: "Oxygen (O, Z=8) is a non-metal element in air. What is its physical state at room temperature ($25^\\circ\\text{C}$)?",
+        hint: "Diatomic non-metal gas!",
+        toolIcon: "💨",
+        toolInitial: "State Scan",
+        toolFeedback: "💨 Low density colourless gas! Oxygen is a gas at room temp!",
+        correctChoice: "Low density colourless gas",
+        choices: ["Low density colourless gas", "Dense reddish liquid", "Shiny solid metal"]
+      },
+      {
+        id: "n_gas_state",
+        elementKeys: ["N"],
+        title: "Station: Diatomic Non-Metal State",
+        prompt: "Nitrogen (N, Z=7) is a non-metal. What is its physical state at room temperature ($25^\\circ\\text{C}$)?",
+        hint: "Colourless gas in air!",
+        toolIcon: "💨",
+        toolInitial: "State Scan",
+        toolFeedback: "💨 Low density colourless gas! Nitrogen is a gas at room temp!",
+        correctChoice: "Low density colourless gas",
+        choices: ["Low density colourless gas", "Shiny conductive solid", "Silvery liquid"]
+      },
+      {
+        id: "noble_gas_state",
+        elementKeys: ["He", "Ne", "Ar"],
+        title: "Station: Noble Gas Physical State",
+        prompt: "What is the physical state of noble gases like Helium (He), Neon (Ne), and Argon (Ar) at room temperature ($25^\\circ\\text{C}$)?",
+        hint: "All noble gases are non-metals at room temp!",
+        toolIcon: "💨",
+        toolInitial: "State Scan",
+        toolFeedback: "💨 Colourless gases with low density! Noble gases are all room temperature gases!",
+        correctChoice: "Low density colourless gas",
+        choices: ["Low density colourless gas", "Malleable shiny solid", "Dense liquid metal"]
+      }
+    ];
+
+    let currentLabQuestions = [];
+    let labSolvedMap = {};
+    let labScore = 0;
+
+    function startLabGame() {
+      document.getElementById('lab-modal').classList.add('hidden');
+      labScore = 0;
+      labSolvedMap = {};
+      document.getElementById('lab-score').textContent = "0";
+      document.getElementById('lab-solved-count').textContent = "0 / 4";
+      updatePlayerTags();
+
+      // Pick 4 questions ensuring NO duplicate or overlapping elements appear in the round
+      const shuffled = [...LAB_QUESTION_BANK].sort(() => 0.5 - Math.random());
+      const selected = [];
+      const usedKeys = new Set();
+
+      for (const q of shuffled) {
+        const hasConflict = q.elementKeys.some(k => usedKeys.has(k));
+        if (!hasConflict) {
+          selected.push(q);
+          q.elementKeys.forEach(k => usedKeys.add(k));
+          if (selected.length === 4) break;
+        }
+      }
+
+      currentLabQuestions = selected;
+      renderLabStations();
+    }
+
+    function renderLabStations() {
+      const container = document.getElementById('lab-stations-container');
+      container.innerHTML = '';
+
+      currentLabQuestions.forEach((q, idx) => {
+        labSolvedMap[idx] = false;
+        const card = document.createElement('div');
+        card.id = `lab-station-card-${idx}`;
+        card.className = "bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between shadow-lg";
+
+        const choicesHtml = q.choices.map(c => `
+          <button onclick="testLabStation(${idx}, '${c}')" class="py-1.5 px-2 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold rounded-lg transition text-slate-200">
+            ${c}
+          </button>
+        `).join('');
+
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-amber-400 flex items-center gap-1.5">
+                <span>${q.title}</span>
+              </span>
+              <span id="badge-st-${idx}" class="text-[9px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-mono">Pending</span>
+            </div>
+            <p class="text-xs text-slate-300 mb-2 leading-relaxed">
+              ${q.prompt}
+            </p>
+
+            <!-- Interactive Stage Area -->
+            <div id="stage-box-${idx}" class="h-16 bg-slate-900/90 rounded-lg border border-slate-800 flex items-center justify-center gap-3 px-3 relative overflow-hidden mb-3">
+              <div class="text-2xl">${q.toolIcon}</div>
+              <div id="stage-text-${idx}" class="text-xs font-bold text-slate-400 font-mono">
+                ${q.toolInitial}
+              </div>
+            </div>
+
+            <!-- Choice buttons -->
+            <div class="grid grid-cols-3 gap-2">
+              ${choicesHtml}
+            </div>
+          </div>
+          <div class="text-[10px] text-slate-500 mt-2 italic">💡 ${q.hint}</div>
+        `;
+        container.appendChild(card);
+      });
+
+      if (window.renderMathInElement) {
+        renderMathInElement(container, { delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}], throwOnError: false });
+      }
+    }
+
+    function testLabStation(stationIdx, choice) {
+      if (labSolvedMap[stationIdx]) return;
+      const q = currentLabQuestions[stationIdx];
+      const stageText = document.getElementById(`stage-text-${stationIdx}`);
+      const badge = document.getElementById(`badge-st-${stationIdx}`);
+
+      if (choice === q.correctChoice) {
+        playSfx('correct');
+        labSolvedMap[stationIdx] = true;
+        labScore += 100;
+
+        badge.className = "text-[9px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-mono font-bold border border-emerald-500/40";
+        badge.textContent = "SOLVED";
+        stageText.className = "text-xs font-bold text-emerald-300";
+        stageText.textContent = q.toolFeedback;
+      } else {
+        playSfx('wrong');
+        stageText.className = "text-xs font-bold text-rose-400 animate-shake";
+        stageText.textContent = `❌ ${choice} does not match this trait!`;
+        setTimeout(() => stageText.classList.remove('animate-shake'), 400);
+      }
+
+      checkLabCompletion();
+    }
+
+    function checkLabCompletion() {
+      const count = Object.values(labSolvedMap).filter(Boolean).length;
+      document.getElementById('lab-solved-count').textContent = `${count} / 4`;
+      document.getElementById('lab-score').textContent = labScore;
+      playerStats[activePlayer].labScore = labScore;
+      calcPlayerTotal(activePlayer);
+
+      if (count === 4) {
+        setTimeout(() => {
+          playSfx('correct');
+          const modal = document.getElementById('lab-modal');
+          const title = document.getElementById('lab-modal-title');
+          const desc = document.getElementById('lab-modal-desc');
+          const nextBtn = document.getElementById('lab-next-btn');
+
+          title.textContent = `Player ${activePlayer}: All 4 Trait Stations Solved!`;
+          desc.textContent = `Player ${activePlayer} scored ${labScore} pts in Part 3!`;
+
+          if (gameMode === '2p') {
+            if (versusStageStep === 4) {
+              nextBtn.textContent = "Pass to Player 2 (Part 3 Lab) ➡️";
+            } else {
+              nextBtn.textContent = "View Final Duel Results 🏆 ➡️";
+            }
+          } else {
+            nextBtn.textContent = "View Final Report & Submit 📋 ➡️";
+          }
+
+          modal.classList.remove('hidden');
+        }, 500);
+      }
+    }
+
+    function handleLabProceed() {
+      document.getElementById('lab-modal').classList.add('hidden');
+      if (gameMode === '2p') {
+        if (versusStageStep === 4) {
+          // P1 finished Part 3 -> P2 plays Part 3
+          versusStageStep = 5;
+          activePlayer = 2;
+          updateVersusBanner();
+          updatePlayerTags();
+          startLabGame();
+        } else if (versusStageStep === 5) {
+          // P2 finished Part 3 -> Both finished! View Final Report
+          versusStageStep = 6;
+          updateVersusBanner();
+          switchTab('report');
+        }
+      } else {
+        switchTab('report');
+      }
+    }
+
+    // ==========================================
+    // REPORT & TIEBREAKER SYSTEM
+    // ==========================================
+    function calcPlayerTotal(p) {
+      playerStats[p].totalScore = playerStats[p].matchScore + playerStats[p].busScore + playerStats[p].labScore;
+      playerStats[p].totalTime = playerStats[p].matchTime + playerStats[p].busTime;
+      updateVersusBanner();
+    }
+
+    function updateReportView() {
+      calcPlayerTotal(1);
+      calcPlayerTotal(2);
+
+      // P1
+      document.getElementById('rep-p1-match').textContent = `${playerStats[1].matchScore} pts`;
+      document.getElementById('rep-p1-bus').textContent = `${playerStats[1].busScore} pts`;
+      document.getElementById('rep-p1-lab').textContent = `${playerStats[1].labScore} pts`;
+      document.getElementById('rep-p1-total').textContent = `${playerStats[1].totalScore} pts`;
+      document.getElementById('rep-p1-time').textContent = `Time: ${playerStats[1].totalTime.toFixed(1)}s`;
+
+      // P2
+      document.getElementById('rep-p2-match').textContent = `${playerStats[2].matchScore} pts`;
+      document.getElementById('rep-p2-bus').textContent = `${playerStats[2].busScore} pts`;
+      document.getElementById('rep-p2-lab').textContent = `${playerStats[2].labScore} pts`;
+      document.getElementById('rep-p2-total').textContent = `${playerStats[2].totalScore} pts`;
+      document.getElementById('rep-p2-time').textContent = `Time: ${playerStats[2].totalTime.toFixed(1)}s`;
+
+      if (gameMode === '2p') {
+        const winnerBox = document.getElementById('versus-winner-box');
+        const winnerText = document.getElementById('versus-winner-text');
+        const winnerSub = document.getElementById('versus-winner-sub');
+        winnerBox.classList.remove('hidden');
+
+        const p1Score = playerStats[1].totalScore;
+        const p2Score = playerStats[2].totalScore;
+        const p1Time = playerStats[1].totalTime;
+        const p2Time = playerStats[2].totalTime;
+
+        if (p1Score > p2Score) {
+          winnerText.textContent = "🏆 Player 1 Wins by Higher Score!";
+          winnerSub.textContent = `P1 (${p1Score} pts) defeated P2 (${p2Score} pts)!`;
+        } else if (p2Score > p1Score) {
+          winnerText.textContent = "🏆 Player 2 Wins by Higher Score!";
+          winnerSub.textContent = `P2 (${p2Score} pts) defeated P1 (${p1Score} pts)!`;
+        } else {
+          // Speed tiebreaker
+          if (p1Time < p2Time) {
+            winnerText.textContent = "⚡ Player 1 Wins on Speed Tiebreaker!";
+            winnerSub.textContent = `Equal score (${p1Score} pts), but P1 completed faster (${p1Time.toFixed(1)}s vs ${p2Time.toFixed(1)}s)!`;
+          } else if (p2Time < p1Time) {
+            winnerText.textContent = "⚡ Player 2 Wins on Speed Tiebreaker!";
+            winnerSub.textContent = `Equal score (${p2Score} pts), but P2 completed faster (${p2Time.toFixed(1)}s vs ${p1Time.toFixed(1)}s)!`;
+          } else {
+            winnerText.textContent = "🤝 Perfect Tie!";
+            winnerSub.textContent = "Identical score and finish time!";
+          }
+        }
+      }
+    }
+
+    async function submitToTeacher() {
+      const studentNameInput = document.getElementById('student-name-input');
+      const studentName = studentNameInput.value.trim() || "Anonymous Student";
+      const btn = document.getElementById('btn-submit');
+      const statusBox = document.getElementById('submit-status');
+
+      btn.disabled = true;
+      btn.classList.add('opacity-50');
+      statusBox.classList.remove('hidden');
+      statusBox.className = "p-2 rounded-lg text-xs font-semibold text-center mb-2 bg-slate-800 text-slate-200";
+      statusBox.textContent = "Submitting results to teacher...";
+
+      const p1Summary = `P1 Total: ${playerStats[1].totalScore} pts in ${playerStats[1].totalTime.toFixed(1)}s (Match: ${playerStats[1].matchScore}; Bus: ${playerStats[1].busScore}; Lab: ${playerStats[1].labScore})`;
+      const p2Summary = gameMode === '2p' 
+        ? `P2 Total: ${playerStats[2].totalScore} pts in ${playerStats[2].totalTime.toFixed(1)}s (Match: ${playerStats[2].matchScore}; Bus: ${playerStats[2].busScore}; Lab: ${playerStats[2].labScore})`
+        : "N/A (1P Solo Mode)";
+
+      const payload = {
+        responses: [
+          { question: "Student Name / Group", answer: studentName, type: "short-answer" },
+          { question: "Game Mode", answer: gameMode === '1p' ? "1P Solo Challenge" : "2P Alternating Duel (P1 Part 1 ➡️ P2 Part 1 ➡️ P1 Part 2 ➡️ P2 Part 2 ➡️ P1 Part 3 ➡️ P2 Part 3)", type: "short-answer" },
+          { question: "Player 1 Performance", answer: p1Summary, type: "short-answer" },
+          { question: "Player 2 Performance", answer: p2Summary, type: "short-answer" },
+          { question: "Physical Properties Tested", answer: "Tested Na (soft & floats), Hg (liquid), Br & Cu (reddish-brown), Diamond (hard), Graphite (conducts), Sulphur (brittle), Cu (malleable/ductile)", type: "short-answer" },
+          { question: "Outcome / Winner", answer: gameMode === '2p' ? document.getElementById('versus-winner-text').textContent : `Completed Solo with ${playerStats[1].totalScore} pts`, type: "short-answer" }
+        ]
+      };
+
+      try {
+        if (typeof window.sayoSubmit === 'function') {
+          const res = await window.sayoSubmit(payload);
+          if (res && res.ok) {
+            statusBox.className = "p-2 rounded-lg text-xs font-semibold text-center mb-2 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+            statusBox.textContent = "✅ Successfully submitted to your teacher!";
+          } else {
+            statusBox.className = "p-2 rounded-lg text-xs font-semibold text-center mb-2 bg-amber-500/20 text-amber-300 border border-amber-500/40";
+            statusBox.textContent = "⚠️ Recorded locally.";
+            btn.disabled = false;
+            btn.classList.remove('opacity-50');
+          }
+        } else {
+          statusBox.className = "p-2 rounded-lg text-xs font-semibold text-center mb-2 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+          statusBox.textContent = "✅ Saved locally (Preview mode).";
+        }
+      } catch (err) {
+        statusBox.className = "p-2 rounded-lg text-xs font-semibold text-center mb-2 bg-rose-500/20 text-rose-300 border border-rose-500/40";
+        statusBox.textContent = "❌ Submission failed. Please try again.";
+        btn.disabled = false;
+        btn.classList.remove('opacity-50');
+      }
+    }
+
+    // ==========================================
+    // INITIALIZATION
+    // ==========================================
+    document.addEventListener('DOMContentLoaded', () => {
+      startMatchGame();
+      startBusGame();
+      startLabGame();
+
+      if (window.sayoStorage) {
+        window.sayoStorage.getItem('chem_arcade_student').then(val => {
+          if (val) document.getElementById('student-name-input').value = val;
+        });
+      }
+      document.getElementById('student-name-input').addEventListener('change', (e) => {
+        if (window.sayoStorage) {
+          window.sayoStorage.setItem('chem_arcade_student', e.target.value);
+        }
+      });
+    });
+  </script>
+</body>
+</html>
