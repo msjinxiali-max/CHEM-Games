@@ -3,6 +3,11 @@ Simple educational chemistry games tailored for secondary school students in Hon
 
 #game#
 
+/*top 20 elements*/
+
+https://msjinxiali-max.github.io/CHEM-Games/game_top20_elements.html
+
+
 /*ionic compound*/
 
 F4:
